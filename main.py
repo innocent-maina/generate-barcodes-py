@@ -5,34 +5,54 @@ from PIL import Image, ImageDraw, ImageFont
 import os
 
 # -------------------------
-# CONFIG
+# FILE CONFIG
 # -------------------------
 excel_file = "items.xlsx"
 barcode_column = "BARCODE"
 output_folder = "barcodes"
 
-# FONT SIZES
-top_font_size = 20        # <-- EDIT THIS (top text)
-bottom_font_size = 5     # <-- EDIT THIS (bottom text)
+# -------------------------
+# TEXT & LAYOUT CONFIG  👈 EDIT ONLY THIS SECTION
+# -------------------------
 
-top_text_height = 20      # space reserved above barcode
+# Fonts
+top_font_size = 32
+bottom_font_size = 4.5
+dpi = 600
+# Margins (pure white space)
+margin_top = 15
+margin_bottom = -30
+side_margin_px = 12
 
+# Text spacing
+top_text_height = 15        # space reserved for top text
+bottom_text_height = 3      # space reserved below barcode text
+
+# Barcode geometry (scanner-safe)
+module_height = 2.5
+module_width = 0.2
+quiet_zone = 0.5
+text_distance = 2
+
+# -------------------------
+# SETUP
+# -------------------------
 os.makedirs(output_folder, exist_ok=True)
-
 df = pd.read_excel(excel_file)
 
-# Bottom text settings (python-barcode)
-# writer_options = {
-#     "write_text": True,
-#     "font_size": bottom_font_size,
-# }
 writer_options = {
+    "module_height": module_height,
+    "module_width": module_width,
     "write_text": True,
     "font_size": bottom_font_size,
-    "text_distance": 3,  # 👈 THIS is the big one
+    "text_distance": text_distance,
+    "quiet_zone": quiet_zone,
+    "dpi": dpi
 }
 
-
+# -------------------------
+# GENERATE BARCODES
+# -------------------------
 for value in df[barcode_column].dropna():
     value = str(value).strip()
 
@@ -42,26 +62,38 @@ for value in df[barcode_column].dropna():
         options=writer_options
     )
 
-    # Open generated barcode image
+    # Open barcode image
     img = Image.open(filepath)
-    width, height = img.size
+    bw, bh = img.size
 
-    # Create new image with space on top
-    new_img = Image.new("RGB", (width, height + top_text_height), "white")
-    new_img.paste(img, (0, top_text_height))
+    # Final canvas size
+    new_width = bw + (side_margin_px * 2)
+    new_height = (
+        margin_top +
+        top_text_height +
+        bh +
+        bottom_text_height +
+        margin_bottom
+    )
 
-    # Draw top text
+    new_img = Image.new("RGB", (new_width, new_height), "white")
+    new_img.paste(
+        img,
+        (side_margin_px, margin_top + top_text_height)
+    )
+
     draw = ImageDraw.Draw(new_img)
 
+    # Load font
     try:
-        # Use a real font if available (recommended)
         font = ImageFont.truetype("arial.ttf", top_font_size)
     except:
         font = ImageFont.load_default()
 
+    # Draw top text (centered)
     text_width = draw.textlength(value, font=font)
     draw.text(
-        ((width - text_width) / 2, 5),
+        ((new_width - text_width) / 2, margin_top),
         value,
         fill="black",
         font=font
@@ -69,4 +101,4 @@ for value in df[barcode_column].dropna():
 
     new_img.save(filepath)
 
-print("✅ Barcodes generated with adjustable top & bottom font sizes")
+print("✅ Barcodes generated with full margin & text control")
